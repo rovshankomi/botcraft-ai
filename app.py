@@ -313,45 +313,25 @@ def send_verification_email(to_email: str, code: str) -> bool:
 @app.post("/api/auth/register")
 def register(req: AuthRegister):
     email = req.email.strip().lower()
-    if not email or "@" not in email or len(req.password) < 4:
-        raise HTTPException(status_code=400, detail="Valid email and password (4+ chars) required")
+    if not email or len(email) < 3 or len(req.password) < 4:
+        raise HTTPException(status_code=400, detail="Valid email/username (3+ chars) and password (4+ chars) required")
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     if conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone():
         conn.close()
-        raise HTTPException(status_code=400, detail="Email already registered")
-    code = f"{secrets.randbelow(900000) + 100000}"
-    conn.execute(
-        "INSERT INTO users (email, full_name, password_hash, plan, email_verified, verify_code) VALUES (?, ?, ?, 'free', 0, ?)",
-        (email, req.full_name.strip() or "User", hash_password(req.password), code),
+        raise HTTPException(status_code=400, detail="Account already registered")
+    cur = conn.execute(
+        "INSERT INTO users (email, full_name, password_hash, plan, email_verified, verify_code) VALUES (?, ?, ?, 'free', 1, '')",
+        (email, req.full_name.strip() or email, hash_password(req.password)),
     )
-    conn.commit()
-    conn.close()
-    sent = send_verification_email(email, code)
-    resp = {"needs_verification": True, "email": email, "email_sent": sent}
-    if not sent:
-        resp["dev_code"] = code
-    return resp
-
-
-@app.post("/api/auth/verify")
-def verify_email(req: AuthVerify):
-    email = req.email.strip().lower()
-    code = req.code.strip()
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    user = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
-    if not user or user["verify_code"] != code:
-        conn.close()
-        raise HTTPException(status_code=400, detail="Invalid verification code")
-    conn.execute("UPDATE users SET email_verified = 1, verify_code = '' WHERE id = ?", (user["id"],))
+    uid = cur.lastrowid
     tok = secrets.token_urlsafe(32)
-    conn.execute("INSERT INTO sessions (token, user_id) VALUES (?, ?)", (tok, user["id"]))
+    conn.execute("INSERT INTO sessions (token, user_id) VALUES (?, ?)", (tok, uid))
     conn.commit()
     conn.close()
     return {
         "token": tok,
-        "user": {"id": user["id"], "email": user["email"], "full_name": user["full_name"], "plan": user["plan"]},
+        "user": {"id": uid, "email": email, "full_name": req.full_name.strip() or email, "plan": "free"},
     }
 
 
@@ -363,17 +343,7 @@ def login(req: AuthLogin):
     user = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
     if not user or not verify_password(req.password, user["password_hash"]):
         conn.close()
-        raise HTTPException(status_code=401, detail="Invalid email or password")
-    if not user["email_verified"]:
-        code = user["verify_code"] or f"{secrets.randbelow(900000) + 100000}"
-        conn.execute("UPDATE users SET verify_code = ? WHERE id = ?", (code, user["id"]))
-        conn.commit()
-        conn.close()
-        sent = send_verification_email(email, code)
-        resp = {"needs_verification": True, "email": email, "email_sent": sent}
-        if not sent:
-            resp["dev_code"] = code
-        return resp
+        raise HTTPException(status_code=401, detail="Invalid email/username or password")
     tok = secrets.token_urlsafe(32)
     conn.execute("INSERT INTO sessions (token, user_id) VALUES (?, ?)", (tok, user["id"]))
     conn.commit()
