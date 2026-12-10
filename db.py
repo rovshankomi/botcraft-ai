@@ -1,0 +1,61 @@
+import os
+import sqlite3
+
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+IS_PG = DATABASE_URL.startswith("postgres://") or DATABASE_URL.startswith("postgresql://")
+
+if IS_PG:
+    import psycopg2
+    import psycopg2.extras
+
+
+class DBConn:
+    """Unified lightweight wrapper for SQLite (local) and PostgreSQL (Neon/Render)."""
+
+    def __init__(self, sqlite_path: str) -> None:
+        self.sqlite_path = sqlite_path
+        if IS_PG:
+            self.conn = psycopg2.connect(DATABASE_URL)
+            self.is_pg = True
+        else:
+            self.conn = sqlite3.connect(sqlite_path)
+            self.conn.row_factory = sqlite3.Row
+            self.is_pg = False
+
+    def _adapt(self, sql: str) -> str:
+        if not self.is_pg:
+            return sql
+        return sql.replace("?", "%s")
+
+    def execute(self, sql: str, params: tuple = ()):
+        adapted = self._adapt(sql)
+        if self.is_pg:
+            cur = self.conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+            up = adapted.lstrip().upper()
+            if up.startswith("INSERT ") and "INTO SESSIONS" not in up and "RETURNING" not in up:
+                adapted = adapted.rstrip().rstrip(";") + " RETURNING id"
+                cur.execute(adapted, params)
+                row = cur.fetchone()
+                cur.lastrowid = row["id"] if row else None
+                return cur
+            cur.execute(adapted, params)
+            return cur
+        return self.conn.execute(adapted, params)
+
+    def scalar(self, sql: str, params: tuple = (), default=0):
+        row = self.execute(sql, params).fetchone()
+        if not row:
+            return default
+        if isinstance(row, dict):
+            return next(iter(row.values()))
+        return row[0]
+
+    def commit(self) -> None:
+        self.conn.commit()
+
+    def close(self) -> None:
+        self.conn.close()
+
+
+def get_conn(sqlite_path: str) -> DBConn:
+    return DBConn(sqlite_path)
