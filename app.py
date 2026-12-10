@@ -5,7 +5,8 @@ import io
 import os
 import secrets
 import smtplib
-import sqlite3
+from typing import Any
+from db import IS_PG, get_conn
 import subprocess
 import uuid
 from contextlib import asynccontextmanager
@@ -46,11 +47,13 @@ def verify_password(password: str, stored: str) -> bool:
 
 
 def init_db() -> None:
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_conn(DB_PATH)
+    pk = "SERIAL PRIMARY KEY" if IS_PG else "INTEGER PRIMARY KEY AUTOINCREMENT"
+    ts = "TIMESTAMP DEFAULT CURRENT_TIMESTAMP" if IS_PG else "DATETIME DEFAULT CURRENT_TIMESTAMP"
     conn.execute(
-        """
+        f"""
         CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id {pk},
             email TEXT UNIQUE NOT NULL,
             full_name TEXT NOT NULL,
             password_hash TEXT NOT NULL,
@@ -58,23 +61,23 @@ def init_db() -> None:
             plan_expires_at TEXT NOT NULL DEFAULT '',
             email_verified INTEGER NOT NULL DEFAULT 0,
             verify_code TEXT NOT NULL DEFAULT '',
-            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            created_at {ts}
         )
         """
     )
     conn.execute(
-        """
+        f"""
         CREATE TABLE IF NOT EXISTS sessions (
             token TEXT PRIMARY KEY,
             user_id INTEGER NOT NULL,
-            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            created_at {ts}
         )
         """
     )
     conn.execute(
-        """
+        f"""
         CREATE TABLE IF NOT EXISTS bots (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id {pk},
             user_id INTEGER NOT NULL DEFAULT 1,
             name TEXT NOT NULL,
             template TEXT NOT NULL,
@@ -87,14 +90,14 @@ def init_db() -> None:
             bot_username TEXT NOT NULL DEFAULT '',
             msg_count INTEGER NOT NULL DEFAULT 0,
             status TEXT NOT NULL DEFAULT 'stopped',
-            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            created_at {ts}
         )
         """
     )
     conn.execute(
-        """
+        f"""
         CREATE TABLE IF NOT EXISTS leads (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id {pk},
             user_id INTEGER NOT NULL DEFAULT 1,
             bot_id INTEGER NOT NULL,
             bot_name TEXT NOT NULL,
@@ -102,51 +105,51 @@ def init_db() -> None:
             phone TEXT NOT NULL DEFAULT '',
             message TEXT NOT NULL,
             status TEXT NOT NULL DEFAULT 'new',
-            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            created_at {ts}
         )
         """
     )
     conn.execute(
-        """
+        f"""
         CREATE TABLE IF NOT EXISTS upgrade_requests (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id {pk},
             user_id INTEGER NOT NULL,
             user_email TEXT NOT NULL,
             requested_plan TEXT NOT NULL,
             payment_note TEXT NOT NULL DEFAULT '',
             status TEXT NOT NULL DEFAULT 'pending',
-            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            created_at {ts}
         )
         """
     )
-    # Safe column migrations for existing DB
-    bot_cols = {r[1] for r in conn.execute("PRAGMA table_info(bots)").fetchall()}
-    for col, ddl in [
-        ("user_id", "INTEGER NOT NULL DEFAULT 1"),
-        ("menu_buttons", "TEXT NOT NULL DEFAULT ''"),
-        ("admin_chat_id", "TEXT NOT NULL DEFAULT ''"),
-        ("ai_api_key", "TEXT NOT NULL DEFAULT ''"),
-        ("msg_count", "INTEGER NOT NULL DEFAULT 0"),
-    ]:
-        if col not in bot_cols:
-            conn.execute(f"ALTER TABLE bots ADD COLUMN {col} {ddl}")
+    if not IS_PG:
+        bot_cols = {r[1] for r in conn.execute("PRAGMA table_info(bots)").fetchall()}
+        for col, ddl in [
+            ("user_id", "INTEGER NOT NULL DEFAULT 1"),
+            ("menu_buttons", "TEXT NOT NULL DEFAULT ''"),
+            ("admin_chat_id", "TEXT NOT NULL DEFAULT ''"),
+            ("ai_api_key", "TEXT NOT NULL DEFAULT ''"),
+            ("msg_count", "INTEGER NOT NULL DEFAULT 0"),
+        ]:
+            if col not in bot_cols:
+                conn.execute(f"ALTER TABLE bots ADD COLUMN {col} {ddl}")
 
-    user_cols = {r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
-    for col, ddl in [
-        ("email_verified", "INTEGER NOT NULL DEFAULT 0"),
-        ("verify_code", "TEXT NOT NULL DEFAULT ''"),
-        ("plan_expires_at", "TEXT NOT NULL DEFAULT ''"),
-    ]:
-        if col not in user_cols:
-            conn.execute(f"ALTER TABLE users ADD COLUMN {col} {ddl}")
+        user_cols = {r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
+        for col, ddl in [
+            ("email_verified", "INTEGER NOT NULL DEFAULT 0"),
+            ("verify_code", "TEXT NOT NULL DEFAULT ''"),
+            ("plan_expires_at", "TEXT NOT NULL DEFAULT ''"),
+        ]:
+            if col not in user_cols:
+                conn.execute(f"ALTER TABLE users ADD COLUMN {col} {ddl}")
 
-    lead_cols = {r[1] for r in conn.execute("PRAGMA table_info(leads)").fetchall()}
-    for col, ddl in [
-        ("user_id", "INTEGER NOT NULL DEFAULT 1"),
-        ("status", "TEXT NOT NULL DEFAULT 'new'"),
-    ]:
-        if col not in lead_cols:
-            conn.execute(f"ALTER TABLE leads ADD COLUMN {col} {ddl}")
+        lead_cols = {r[1] for r in conn.execute("PRAGMA table_info(leads)").fetchall()}
+        for col, ddl in [
+            ("user_id", "INTEGER NOT NULL DEFAULT 1"),
+            ("status", "TEXT NOT NULL DEFAULT 'new'"),
+        ]:
+            if col not in lead_cols:
+                conn.execute(f"ALTER TABLE leads ADD COLUMN {col} {ddl}")
 
     # Ensure default demo user exists
     demo = conn.execute("SELECT id FROM users WHERE email = 'demo@botcraft.ai'").fetchone()
@@ -162,8 +165,7 @@ def init_db() -> None:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
+    conn = get_conn(DB_PATH)
     running_bots = conn.execute("SELECT id, token FROM bots WHERE status = 'running'").fetchall()
     conn.close()
     for row in running_bots:
@@ -178,7 +180,7 @@ os.makedirs(STATIC_DIR, exist_ok=True)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
-async def check_and_expire_plan(conn: sqlite3.Connection, user: sqlite3.Row) -> sqlite3.Row:
+async def check_and_expire_plan(conn, user: Any) -> Any:
     exp = (user["plan_expires_at"] if "plan_expires_at" in user.keys() else "").strip()
     if user["plan"] != "free" and exp:
         try:
@@ -196,9 +198,8 @@ async def check_and_expire_plan(conn: sqlite3.Connection, user: sqlite3.Row) -> 
     return user
 
 
-async def get_current_user(authorization: Optional[str] = Header(default=None)) -> sqlite3.Row:
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
+async def get_current_user(authorization: Optional[str] = Header(default=None)) -> Any:
+    conn = get_conn(DB_PATH)
     if authorization and authorization.startswith("Bearer "):
         tok = authorization[7:].strip()
         sess = conn.execute("SELECT user_id FROM sessions WHERE token = ?", (tok,)).fetchone()
@@ -281,7 +282,7 @@ def mask_token(token: str) -> str:
     return f"{t[:6]}...{t[-4:]}"
 
 
-def serialize_bot(row: sqlite3.Row) -> dict:
+def serialize_bot(row: Any) -> dict:
     return {
         "id": row["id"],
         "name": row["name"],
@@ -337,8 +338,7 @@ def register(req: AuthRegister):
     email = req.email.strip().lower()
     if not email or len(email) < 3 or len(req.password) < 4:
         raise HTTPException(status_code=400, detail="Valid email/username (3+ chars) and password (4+ chars) required")
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
+    conn = get_conn(DB_PATH)
     if conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone():
         conn.close()
         raise HTTPException(status_code=400, detail="Account already registered")
@@ -360,8 +360,7 @@ def register(req: AuthRegister):
 @app.post("/api/auth/login")
 def login(req: AuthLogin):
     email = req.email.strip().lower()
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
+    conn = get_conn(DB_PATH)
     user = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
     if not user or not verify_password(req.password, user["password_hash"]):
         conn.close()
@@ -377,7 +376,7 @@ def login(req: AuthLogin):
 
 
 @app.get("/api/auth/me")
-def me(user: sqlite3.Row = Depends(get_current_user)):
+def me(user: Any = Depends(get_current_user)):
     return {
         "id": user["id"],
         "email": user["email"],
@@ -388,8 +387,8 @@ def me(user: sqlite3.Row = Depends(get_current_user)):
 
 
 @app.get("/api/stats")
-def stats(user: sqlite3.Row = Depends(get_current_user)):
-    conn = sqlite3.connect(DB_PATH)
+def stats(user: Any = Depends(get_current_user)):
+    conn = get_conn(DB_PATH)
     bots_total = conn.execute("SELECT COUNT(*) FROM bots WHERE user_id = ?", (user["id"],)).fetchone()[0]
     bots_running = conn.execute("SELECT COUNT(*) FROM bots WHERE user_id = ? AND status = 'running'", (user["id"],)).fetchone()[0]
     msgs_total = conn.execute("SELECT COALESCE(SUM(msg_count), 0) FROM bots WHERE user_id = ?", (user["id"],)).fetchone()[0]
@@ -406,18 +405,17 @@ def stats(user: sqlite3.Row = Depends(get_current_user)):
 
 
 @app.get("/api/bots")
-def list_bots(user: sqlite3.Row = Depends(get_current_user)):
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
+def list_bots(user: Any = Depends(get_current_user)):
+    conn = get_conn(DB_PATH)
     rows = conn.execute("SELECT * FROM bots WHERE user_id = ? ORDER BY id DESC", (user["id"],)).fetchall()
     conn.close()
     return [serialize_bot(r) for r in rows]
 
 
 @app.post("/api/bots")
-async def create_bot(payload: BotCreate, user: sqlite3.Row = Depends(get_current_user)):
+async def create_bot(payload: BotCreate, user: Any = Depends(get_current_user)):
     limits = PLAN_LIMITS.get(user["plan"], PLAN_LIMITS["free"])
-    conn_chk = sqlite3.connect(DB_PATH)
+    conn_chk = get_conn(DB_PATH)
     cnt = conn_chk.execute("SELECT COUNT(*) FROM bots WHERE user_id = ?", (user["id"],)).fetchone()[0]
     conn_chk.close()
     if cnt >= limits["bots"]:
@@ -435,7 +433,7 @@ async def create_bot(payload: BotCreate, user: sqlite3.Row = Depends(get_current
         except Exception as exc:
             raise HTTPException(status_code=400, detail=f"Telegram token error: {exc}")
 
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_conn(DB_PATH)
     cur = conn.execute(
         """
         INSERT INTO bots (user_id, name, template, welcome_msg, faq_rules, menu_buttons, admin_chat_id, ai_api_key, token, bot_username, status)
@@ -457,7 +455,6 @@ async def create_bot(payload: BotCreate, user: sqlite3.Row = Depends(get_current
     )
     bot_id = cur.lastrowid
     conn.commit()
-    conn.row_factory = sqlite3.Row
     row = conn.execute("SELECT * FROM bots WHERE id = ?", (bot_id,)).fetchone()
     conn.close()
 
@@ -467,9 +464,8 @@ async def create_bot(payload: BotCreate, user: sqlite3.Row = Depends(get_current
 
 
 @app.post("/api/bots/{bot_id}/start")
-async def start_bot(bot_id: int, user: sqlite3.Row = Depends(get_current_user)):
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
+async def start_bot(bot_id: int, user: Any = Depends(get_current_user)):
+    conn = get_conn(DB_PATH)
     row = conn.execute("SELECT * FROM bots WHERE id = ? AND user_id = ?", (bot_id, user["id"])).fetchone()
     if not row:
         conn.close()
@@ -484,9 +480,8 @@ async def start_bot(bot_id: int, user: sqlite3.Row = Depends(get_current_user)):
 
 
 @app.post("/api/bots/{bot_id}/stop")
-async def stop_bot(bot_id: int, user: sqlite3.Row = Depends(get_current_user)):
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
+async def stop_bot(bot_id: int, user: Any = Depends(get_current_user)):
+    conn = get_conn(DB_PATH)
     row = conn.execute("SELECT * FROM bots WHERE id = ? AND user_id = ?", (bot_id, user["id"])).fetchone()
     if not row:
         conn.close()
@@ -500,8 +495,8 @@ async def stop_bot(bot_id: int, user: sqlite3.Row = Depends(get_current_user)):
 
 
 @app.delete("/api/bots/{bot_id}")
-async def delete_bot(bot_id: int, user: sqlite3.Row = Depends(get_current_user)):
-    conn = sqlite3.connect(DB_PATH)
+async def delete_bot(bot_id: int, user: Any = Depends(get_current_user)):
+    conn = get_conn(DB_PATH)
     row = conn.execute("SELECT id FROM bots WHERE id = ? AND user_id = ?", (bot_id, user["id"])).fetchone()
     if not row:
         conn.close()
@@ -514,10 +509,9 @@ async def delete_bot(bot_id: int, user: sqlite3.Row = Depends(get_current_user))
 
 
 @app.post("/api/bots/{bot_id}/simulate")
-async def simulate_bot(bot_id: int, req: SimulateReq, user: sqlite3.Row = Depends(get_current_user)):
+async def simulate_bot(bot_id: int, req: SimulateReq, user: Any = Depends(get_current_user)):
     limits = PLAN_LIMITS.get(user["plan"], PLAN_LIMITS["free"])
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
+    conn = get_conn(DB_PATH)
     total_msgs = conn.execute("SELECT COALESCE(SUM(msg_count), 0) FROM bots WHERE user_id = ?", (user["id"],)).fetchone()[0]
     if total_msgs >= limits["msgs"]:
         conn.close()
@@ -550,19 +544,18 @@ async def simulate_bot(bot_id: int, req: SimulateReq, user: sqlite3.Row = Depend
 
 
 @app.get("/api/leads")
-def list_leads(user: sqlite3.Row = Depends(get_current_user)):
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
+def list_leads(user: Any = Depends(get_current_user)):
+    conn = get_conn(DB_PATH)
     rows = conn.execute("SELECT * FROM leads WHERE user_id = ? ORDER BY id DESC LIMIT 100", (user["id"],)).fetchall()
     conn.close()
     return [dict(r) for r in rows]
 
 
 @app.patch("/api/leads/{lead_id}")
-def update_lead(lead_id: int, req: LeadUpdate, user: sqlite3.Row = Depends(get_current_user)):
+def update_lead(lead_id: int, req: LeadUpdate, user: Any = Depends(get_current_user)):
     if req.status not in ("new", "contacted", "closed"):
         raise HTTPException(status_code=400, detail="Invalid status")
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_conn(DB_PATH)
     conn.execute("UPDATE leads SET status = ? WHERE id = ? AND user_id = ?", (req.status, lead_id, user["id"]))
     conn.commit()
     conn.close()
@@ -570,10 +563,10 @@ def update_lead(lead_id: int, req: LeadUpdate, user: sqlite3.Row = Depends(get_c
 
 
 @app.post("/api/billing/upgrade")
-def request_upgrade(req: UpgradeReq, user: sqlite3.Row = Depends(get_current_user)):
+def request_upgrade(req: UpgradeReq, user: Any = Depends(get_current_user)):
     if req.plan not in ("pro", "business"):
         raise HTTPException(status_code=400, detail="Invalid plan")
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_conn(DB_PATH)
     conn.execute(
         "INSERT INTO upgrade_requests (user_id, user_email, requested_plan, payment_note, status) VALUES (?, ?, ?, ?, 'pending')",
         (user["id"], user["email"], req.plan, req.payment_note.strip()),
@@ -592,8 +585,7 @@ def verify_admin(x_admin_pin: Optional[str] = Header(default=None)):
 
 @app.get("/api/admin/overview")
 def admin_overview(_: bool = Depends(verify_admin)):
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
+    conn = get_conn(DB_PATH)
     users = [
         dict(r)
         for r in conn.execute(
@@ -610,8 +602,8 @@ def admin_overview(_: bool = Depends(verify_admin)):
     ]
     totals = {
         "users": len(users),
-        "bots": conn.execute("SELECT COUNT(*) FROM bots").fetchone()[0],
-        "leads": conn.execute("SELECT COUNT(*) FROM leads").fetchone()[0],
+        "bots": conn.scalar("SELECT COUNT(*) FROM bots"),
+        "leads": conn.scalar("SELECT COUNT(*) FROM leads"),
         "pending_upgrades": sum(1 for r in requests if r["status"] == "pending"),
     }
     conn.close()
@@ -625,7 +617,7 @@ def admin_set_plan(user_id: int, req: AdminPlanUpdate, _: bool = Depends(verify_
     exp_str = ""
     if req.plan in ("pro", "business"):
         exp_str = (datetime.datetime.utcnow() + datetime.timedelta(days=30)).isoformat(timespec="seconds")
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_conn(DB_PATH)
     conn.execute("UPDATE users SET plan = ?, plan_expires_at = ? WHERE id = ?", (req.plan, exp_str, user_id))
     if req.request_id:
         conn.execute("UPDATE upgrade_requests SET status = 'approved' WHERE id = ?", (req.request_id,))
@@ -635,9 +627,8 @@ def admin_set_plan(user_id: int, req: AdminPlanUpdate, _: bool = Depends(verify_
 
 
 @app.get("/api/leads/export")
-def export_leads(user: sqlite3.Row = Depends(get_current_user)):
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
+def export_leads(user: Any = Depends(get_current_user)):
+    conn = get_conn(DB_PATH)
     rows = conn.execute("SELECT bot_name, customer_name, phone, message, status, created_at FROM leads WHERE user_id = ? ORDER BY id DESC", (user["id"],)).fetchall()
     conn.close()
     buf = io.StringIO()
