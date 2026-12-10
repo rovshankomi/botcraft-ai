@@ -284,6 +284,7 @@
         <button type="button" class="tpl-tab" onclick="selectTpl('lead_collector', this)" id="t-tpl2-t">🛒 Order & Lead Bot</button>
         <button type="button" class="tpl-tab" onclick="selectTpl('booking', this)" id="t-tpl4-t">📅 Booking & Appointments</button>
         <button type="button" class="tpl-tab" onclick="selectTpl('reminder', this)" id="t-tpl3-t">⏰ Reminder Bot</button>
+        <button type="button" class="tpl-tab" onclick="selectTpl('custom', this)" id="t-tpl5-t">✨ Custom Bot (Any Type)</button>
       </div>
 
       <div class="studio-grid">
@@ -294,8 +295,13 @@
           <label id="t-lbl-welcome">Welcome Message (/start)</label>
           <input id="bot-welcome" placeholder="Assalomu alaykum! How can we help you today?" />
 
-          <label id="t-lbl-rules">Knowledge Base <span class="hint">(keyword: answer, or catalog text for AI)</span></label>
-          <textarea id="bot-rules" placeholder="price: Pro plan is $12/month.&#10;delivery: Instant worldwide access."></textarea>
+          <label id="t-lbl-rules">Knowledge Base / Custom Rules <span class="hint">(command or button => reply)</span></label>
+          <div style="display:grid;grid-template-columns:1fr 1.4fr auto;gap:6px;margin-bottom:8px;">
+            <input id="rule-trig" placeholder="/menu or Prices" />
+            <input id="rule-ans" placeholder="Bot reply text..." />
+            <button type="button" class="btn btn-sm btn-outline" onclick="addCustomRule()" style="border-radius:10px;white-space:nowrap;">+ Add Rule</button>
+          </div>
+          <textarea id="bot-rules" placeholder="Prices => Pro plan is $12/month.&#10;/help => Send your question anytime!"></textarea>
 
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
             <div>
@@ -339,6 +345,7 @@
               <button class="btn btn-sm btn-outline" onclick="closeSim()">✕</button>
             </div>
             <div id="chat-log" class="chat-log"></div>
+            <div id="sim-kb" style="display:flex;gap:6px;flex-wrap:wrap;padding:6px 10px;border-top:1px solid var(--border);background:#fcfcfd;"></div>
             <div class="sim-input-row">
               <input id="sim-input" placeholder="Message (/start or +998901234567)..." onkeydown="if(event.key==='Enter') sendSim()" />
               <button class="btn btn-sm btn-black" onclick="sendSim()">Send</button>
@@ -490,6 +497,7 @@
         tpl2T: "🛒 Order & Lead Bot",
         tpl3T: "⏰ Reminder Bot",
         tpl4T: "📅 Booking & Appointments",
+        tpl5T: "✨ Custom Bot (Any Type)",
         lblName: "Business / Bot Name",
         lblWelcome: "Welcome Message (/start)",
         lblRules: "Knowledge Base",
@@ -504,6 +512,7 @@
         tpl2T: "🛒 Buyurtma & Mijoz Boti",
         tpl3T: "⏰ Eslatma Boti",
         tpl4T: "📅 Navbat / Bron Boti",
+        tpl5T: "✨ Istalgan Bot (Custom)",
         lblName: "Biznes / Bot nomi",
         lblWelcome: "Salomlashish xabari (/start)",
         lblRules: "Bilimlar bazasi / Narxlar",
@@ -518,6 +527,7 @@
         tpl2T: "🛒 Сбор заказов и заявок",
         tpl3T: "⏰ Бот-напоминалка",
         tpl4T: "📅 Запись / Бронирование",
+        tpl5T: "✨ Любой бот (Custom)",
         lblName: "Название бизнеса / бота",
         lblWelcome: "Приветствие (/start)",
         lblRules: "База знаний / Цены",
@@ -552,6 +562,7 @@
       document.getElementById('t-tpl2-t').textContent = t.tpl2T;
       document.getElementById('t-tpl3-t').textContent = t.tpl3T;
       document.getElementById('t-tpl4-t').textContent = t.tpl4T;
+      document.getElementById('t-tpl5-t').textContent = t.tpl5T;
       document.getElementById('t-lbl-name').textContent = t.lblName;
       document.getElementById('t-lbl-welcome').textContent = t.lblWelcome;
       document.getElementById('t-lbl-rules').textContent = t.lblRules;
@@ -618,7 +629,7 @@
             ${b.status === 'running'
               ? `<button class="btn btn-sm btn-outline" onclick="toggleBot(${b.id}, 'stop')">Stop</button>`
               : `<button class="btn btn-sm btn-success" onclick="toggleBot(${b.id}, 'start')">Start</button>`}
-            <button class="btn btn-sm btn-outline" onclick="openSim(${b.id}, '${escapeHtml(b.name)}')">Test chat</button>
+            <button class="btn btn-sm btn-outline" onclick='openSim(${b.id}, ${JSON.stringify(b.name)}, ${JSON.stringify(b.menu_buttons || "")})'>Test chat</button>
             <button class="btn btn-sm btn-danger" onclick="deleteBot(${b.id})">Delete</button>
           </div>
         </div>
@@ -712,7 +723,7 @@
       document.getElementById('bot-name').value = '';
       document.getElementById('bot-token').value = '';
       await refreshAll();
-      openSim(data.id, data.name);
+      openSim(data.id, data.name, data.menu_buttons || '');
     }
 
     async function toggleBot(id, action) {
@@ -726,11 +737,35 @@
       await refreshAll();
     }
 
-    function openSim(id, name) {
+    function addCustomRule() {
+      const trig = document.getElementById('rule-trig').value.trim();
+      const ans = document.getElementById('rule-ans').value.trim();
+      if (!trig || !ans) return;
+      const rulesEl = document.getElementById('bot-rules');
+      rulesEl.value = (rulesEl.value.trim() ? rulesEl.value.trim() + '\n' : '') + `${trig} => ${ans}`;
+      if (!trig.startsWith('/')) {
+        const btnsEl = document.getElementById('bot-buttons');
+        const cur = btnsEl.value.split(',').map(x => x.trim()).filter(Boolean);
+        if (!cur.includes(trig)) { cur.push(trig); btnsEl.value = cur.join(', '); }
+      }
+      document.getElementById('rule-trig').value = '';
+      document.getElementById('rule-ans').value = '';
+    }
+
+    function openSim(id, name, menuButtons = '') {
       simBotId = id;
       document.getElementById('sim-title').textContent = name;
       document.getElementById('chat-log').innerHTML = '';
+      const kb = document.getElementById('sim-kb');
+      const btns = (menuButtons || '').split(',').map(s => s.trim()).filter(Boolean);
+      kb.innerHTML = btns.map(b => `<button type="button" class="btn btn-sm btn-outline" onclick='sendSimText(${JSON.stringify(b)})'>${escapeHtml(b)}</button>`).join('');
+      kb.style.display = btns.length ? 'flex' : 'none';
       document.getElementById('sim-box').classList.add('active');
+    }
+
+    function sendSimText(txt) {
+      document.getElementById('sim-input').value = txt;
+      sendSim();
     }
 
     function closeSim() {
