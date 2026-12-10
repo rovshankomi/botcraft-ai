@@ -9,6 +9,23 @@ if IS_PG:
     import psycopg2.extras
 
 
+class _PgCursorProxy:
+    """Wraps psycopg2 RealDictCursor so .lastrowid is writable."""
+
+    def __init__(self, cur, lastrowid=None) -> None:
+        self._cur = cur
+        self.lastrowid = lastrowid
+
+    def fetchone(self):
+        return self._cur.fetchone()
+
+    def fetchall(self):
+        return self._cur.fetchall()
+
+    def close(self) -> None:
+        self._cur.close()
+
+
 class DBConn:
     """Unified lightweight wrapper for SQLite (local) and PostgreSQL (Neon/Render)."""
 
@@ -36,10 +53,9 @@ class DBConn:
                 adapted = adapted.rstrip().rstrip(";") + " RETURNING id"
                 cur.execute(adapted, params)
                 row = cur.fetchone()
-                cur.lastrowid = row["id"] if row else None
-                return cur
+                return _PgCursorProxy(cur, row["id"] if row else None)
             cur.execute(adapted, params)
-            return cur
+            return _PgCursorProxy(cur)
         return self.conn.execute(adapted, params)
 
     def scalar(self, sql: str, params: tuple = (), default=0):
