@@ -561,7 +561,7 @@ def request_upgrade(req: UpgradeReq, user: sqlite3.Row = Depends(get_current_use
 
 
 def verify_admin(x_admin_pin: Optional[str] = Header(default=None)):
-    expected = os.getenv("ADMIN_PIN", "7777").strip()
+    expected = os.getenv("ADMIN_PIN", "2007.1981").strip()
     if (x_admin_pin or "").strip() != expected:
         raise HTTPException(status_code=403, detail="Invalid Admin PIN")
     return True
