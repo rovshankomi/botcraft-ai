@@ -60,7 +60,7 @@ async def generate_bot_reply(
     user_name: str = "Customer",
     ai_api_key: str = "",
 ) -> tuple[str, bool, str]:
-    """Generate a smart reply based on template, AI key, and business rules.
+    """Generate a smart reply based on template, AI key, and custom rules.
 
     Returns (reply_text, is_lead, extracted_phone).
     """
@@ -72,6 +72,18 @@ async def generate_bot_reply(
 
     phone_match = re.search(r"(\+?\d[\d\s\-]{7,15}\d)", txt)
     phone = phone_match.group(1).strip() if phone_match else ""
+
+    # Exact / button / command match in custom rules first ("trigger => reply" or "trigger: reply")
+    if faq_rules:
+        for line in faq_rules.splitlines():
+            clean = line.strip()
+            if not clean:
+                continue
+            sep = "=>" if "=>" in clean else (":" if ":" in clean else None)
+            if sep:
+                trig, ans = clean.split(sep, 1)
+                if trig.strip().lower() == low:
+                    return ans.strip(), bool(phone), phone
 
     if template in ("lead_collector", "booking"):
         if phone or any(k in low for k in ("buy", "order", "zakaz", "buyurtma", "bron", "band", "book", "narx", "price", "kerak")):
@@ -99,8 +111,9 @@ async def generate_bot_reply(
                 best_score = score
                 best_line = clean
         if best_score > 0 and best_line:
-            if ":" in best_line:
-                _, ans = best_line.split(":", 1)
+            sep = "=>" if "=>" in best_line else (":" if ":" in best_line else None)
+            if sep:
+                _, ans = best_line.split(sep, 1)
                 return ans.strip(), bool(phone), phone
             return best_line, bool(phone), phone
 
