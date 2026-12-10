@@ -389,10 +389,10 @@ def me(user: Any = Depends(get_current_user)):
 @app.get("/api/stats")
 def stats(user: Any = Depends(get_current_user)):
     conn = get_conn(DB_PATH)
-    bots_total = conn.execute("SELECT COUNT(*) FROM bots WHERE user_id = ?", (user["id"],)).fetchone()[0]
-    bots_running = conn.execute("SELECT COUNT(*) FROM bots WHERE user_id = ? AND status = 'running'", (user["id"],)).fetchone()[0]
-    msgs_total = conn.execute("SELECT COALESCE(SUM(msg_count), 0) FROM bots WHERE user_id = ?", (user["id"],)).fetchone()[0]
-    leads_total = conn.execute("SELECT COUNT(*) FROM leads WHERE user_id = ?", (user["id"],)).fetchone()[0]
+    bots_total = conn.scalar("SELECT COUNT(*) FROM bots WHERE user_id = ?", (user["id"],))
+    bots_running = conn.scalar("SELECT COUNT(*) FROM bots WHERE user_id = ? AND status = 'running'", (user["id"],))
+    msgs_total = conn.scalar("SELECT COALESCE(SUM(msg_count), 0) FROM bots WHERE user_id = ?", (user["id"],))
+    leads_total = conn.scalar("SELECT COUNT(*) FROM leads WHERE user_id = ?", (user["id"],))
     conn.close()
     return {
         "bots_total": bots_total,
@@ -416,7 +416,7 @@ def list_bots(user: Any = Depends(get_current_user)):
 async def create_bot(payload: BotCreate, user: Any = Depends(get_current_user)):
     limits = PLAN_LIMITS.get(user["plan"], PLAN_LIMITS["free"])
     conn_chk = get_conn(DB_PATH)
-    cnt = conn_chk.execute("SELECT COUNT(*) FROM bots WHERE user_id = ?", (user["id"],)).fetchone()[0]
+    cnt = conn_chk.scalar("SELECT COUNT(*) FROM bots WHERE user_id = ?", (user["id"],))
     conn_chk.close()
     if cnt >= limits["bots"]:
         raise HTTPException(
@@ -512,7 +512,7 @@ async def delete_bot(bot_id: int, user: Any = Depends(get_current_user)):
 async def simulate_bot(bot_id: int, req: SimulateReq, user: Any = Depends(get_current_user)):
     limits = PLAN_LIMITS.get(user["plan"], PLAN_LIMITS["free"])
     conn = get_conn(DB_PATH)
-    total_msgs = conn.execute("SELECT COALESCE(SUM(msg_count), 0) FROM bots WHERE user_id = ?", (user["id"],)).fetchone()[0]
+    total_msgs = conn.scalar("SELECT COALESCE(SUM(msg_count), 0) FROM bots WHERE user_id = ?", (user["id"],))
     if total_msgs >= limits["msgs"]:
         conn.close()
         raise HTTPException(
