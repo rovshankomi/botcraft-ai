@@ -1,4 +1,5 @@
 import csv
+import datetime
 import hashlib
 import io
 import os
@@ -54,6 +55,7 @@ def init_db() -> None:
             full_name TEXT NOT NULL,
             password_hash TEXT NOT NULL,
             plan TEXT NOT NULL DEFAULT 'free',
+            plan_expires_at TEXT NOT NULL DEFAULT '',
             email_verified INTEGER NOT NULL DEFAULT 0,
             verify_code TEXT NOT NULL DEFAULT '',
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
@@ -133,6 +135,7 @@ def init_db() -> None:
     for col, ddl in [
         ("email_verified", "INTEGER NOT NULL DEFAULT 0"),
         ("verify_code", "TEXT NOT NULL DEFAULT ''"),
+        ("plan_expires_at", "TEXT NOT NULL DEFAULT ''"),
     ]:
         if col not in user_cols:
             conn.execute(f"ALTER TABLE users ADD COLUMN {col} {ddl}")
@@ -175,7 +178,25 @@ os.makedirs(STATIC_DIR, exist_ok=True)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
-def get_current_user(authorization: Optional[str] = Header(default=None)) -> sqlite3.Row:
+async def check_and_expire_plan(conn: sqlite3.Connection, user: sqlite3.Row) -> sqlite3.Row:
+    exp = (user["plan_expires_at"] if "plan_expires_at" in user.keys() else "").strip()
+    if user["plan"] != "free" and exp:
+        try:
+            exp_dt = datetime.datetime.fromisoformat(exp)
+            if datetime.datetime.utcnow() >= exp_dt:
+                conn.execute("UPDATE users SET plan = 'free', plan_expires_at = '' WHERE id = ?", (user["id"],))
+                rows = conn.execute("SELECT id FROM bots WHERE user_id = ? AND status = 'running'", (user["id"],)).fetchall()
+                for r in rows:
+                    await runner.stop_bot(r["id"])
+                conn.execute("UPDATE bots SET status = 'stopped' WHERE user_id = ?", (user["id"],))
+                conn.commit()
+                user = conn.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
+        except Exception:
+            pass
+    return user
+
+
+async def get_current_user(authorization: Optional[str] = Header(default=None)) -> sqlite3.Row:
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     if authorization and authorization.startswith("Bearer "):
@@ -184,6 +205,7 @@ def get_current_user(authorization: Optional[str] = Header(default=None)) -> sql
         if sess:
             user = conn.execute("SELECT * FROM users WHERE id = ?", (sess["user_id"],)).fetchone()
             if user:
+                user = await check_and_expire_plan(conn, user)
                 conn.close()
                 return user
     conn.close()
@@ -379,6 +401,7 @@ def stats(user: sqlite3.Row = Depends(get_current_user)):
         "msgs_total": msgs_total,
         "leads_total": leads_total,
         "plan": user["plan"],
+        "plan_expires_at": user["plan_expires_at"] if "plan_expires_at" in user.keys() else "",
     }
 
 
@@ -599,13 +622,16 @@ def admin_overview(_: bool = Depends(verify_admin)):
 def admin_set_plan(user_id: int, req: AdminPlanUpdate, _: bool = Depends(verify_admin)):
     if req.plan not in ("free", "pro", "business"):
         raise HTTPException(status_code=400, detail="Invalid plan")
+    exp_str = ""
+    if req.plan in ("pro", "business"):
+        exp_str = (datetime.datetime.utcnow() + datetime.timedelta(days=30)).isoformat(timespec="seconds")
     conn = sqlite3.connect(DB_PATH)
-    conn.execute("UPDATE users SET plan = ? WHERE id = ?", (req.plan, user_id))
+    conn.execute("UPDATE users SET plan = ?, plan_expires_at = ? WHERE id = ?", (req.plan, exp_str, user_id))
     if req.request_id:
         conn.execute("UPDATE upgrade_requests SET status = 'approved' WHERE id = ?", (req.request_id,))
     conn.commit()
     conn.close()
-    return {"user_id": user_id, "plan": req.plan}
+    return {"user_id": user_id, "plan": req.plan, "plan_expires_at": exp_str}
 
 
 @app.get("/api/leads/export")

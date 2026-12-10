@@ -1,4 +1,5 @@
 import asyncio
+import datetime
 import logging
 import os
 import re
@@ -202,12 +203,33 @@ class BotRunnerManager:
         conn.commit()
         conn.close()
 
+    def _is_subscription_expired(self, user_id: int) -> bool:
+        conn = sqlite3.connect(self.db_path)
+        conn.row_factory = sqlite3.Row
+        u = conn.execute("SELECT plan, plan_expires_at FROM users WHERE id = ?", (user_id,)).fetchone()
+        if u and u["plan"] != "free" and (u["plan_expires_at"] or "").strip():
+            try:
+                if datetime.datetime.utcnow() >= datetime.datetime.fromisoformat(u["plan_expires_at"]):
+                    conn.execute("UPDATE users SET plan = 'free', plan_expires_at = '' WHERE id = ?", (user_id,))
+                    conn.execute("UPDATE bots SET status = 'stopped' WHERE user_id = ?", (user_id,))
+                    conn.commit()
+                    conn.close()
+                    return True
+            except Exception:
+                pass
+        conn.close()
+        return False
+
     async def _poll_loop(self, bot_id: int) -> None:
         offset = 0
         async with httpx.AsyncClient(timeout=35) as client:
             while True:
                 row = self._get_bot_row(bot_id)
                 if not row or row["status"] != "running" or not row["token"]:
+                    break
+                uid = row["user_id"] if "user_id" in row.keys() else 1
+                if self._is_subscription_expired(uid):
+                    logger.info("Bot %s stopped: 30-day subscription expired.", bot_id)
                     break
                 token = row["token"].strip()
                 try:
