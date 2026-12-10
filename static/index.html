@@ -423,20 +423,14 @@
       <div id="auth-step-1">
         <label>Full Name <span class="hint">(for sign up)</span></label>
         <input id="auth-name" placeholder="Rovshanbek" />
-        <label>Email</label>
-        <input id="auth-email" type="email" placeholder="you@example.com" />
+        <label>Email or Username</label>
+        <input id="auth-email" type="text" placeholder="you@example.com or username" />
         <label>Password</label>
         <input id="auth-pass" type="password" placeholder="••••••" />
         <div style="display:flex;gap:8px;margin-top:16px;">
           <button class="btn btn-black" style="flex:1;" onclick="submitAuth('login')">Sign in</button>
           <button class="btn btn-outline" style="flex:1;" onclick="submitAuth('register')">Create account</button>
         </div>
-      </div>
-      <div id="auth-step-2" style="display:none;">
-        <p id="verify-info" style="font-size:13px;color:var(--muted);margin-bottom:10px;"></p>
-        <label>6-Digit Verification Code</label>
-        <input id="verify-code" placeholder="123456" />
-        <button class="btn btn-black" style="width:100%;margin-top:14px;" onclick="submitVerify()">Verify Email & Launch →</button>
       </div>
       <div id="auth-err" class="status-msg err-msg"></div>
     </div>
@@ -770,14 +764,11 @@
     }
 
     function openAuthModal() {
-      document.getElementById('auth-step-1').style.display = 'block';
-      document.getElementById('auth-step-2').style.display = 'none';
       document.getElementById('auth-err').textContent = '';
       document.getElementById('auth-modal').classList.add('open');
     }
     function closeAuthModal() { document.getElementById('auth-modal').classList.remove('open'); }
 
-    let pendingVerifyEmail = '';
     async function submitAuth(mode) {
       const err = document.getElementById('auth-err');
       err.textContent = '';
@@ -785,7 +776,7 @@
         email: document.getElementById('auth-email').value.trim(),
         password: document.getElementById('auth-pass').value,
       };
-      if (mode === 'register') payload.full_name = document.getElementById('auth-name').value.trim() || 'Founder';
+      if (mode === 'register') payload.full_name = document.getElementById('auth-name').value.trim() || payload.email;
       const res = await fetch(`/api/auth/${mode}`, {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
@@ -794,34 +785,6 @@
       const data = await res.json();
       if (!res.ok) {
         err.textContent = data.detail || 'Auth error';
-        return;
-      }
-      if (data.needs_verification) {
-        pendingVerifyEmail = data.email;
-        document.getElementById('auth-step-1').style.display = 'none';
-        document.getElementById('auth-step-2').style.display = 'block';
-        document.getElementById('verify-info').textContent = data.email_sent
-          ? `We sent a 6-digit code to ${data.email}.`
-          : `Test mode (SMTP not configured): your code for ${data.email} is ${data.dev_code}`;
-        return;
-      }
-      localStorage.setItem('bc_token', data.token);
-      closeAuthModal();
-      await refreshAll();
-    }
-
-    async function submitVerify() {
-      const err = document.getElementById('auth-err');
-      err.textContent = '';
-      const code = document.getElementById('verify-code').value.trim();
-      const res = await fetch('/api/auth/verify', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ email: pendingVerifyEmail, code })
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        err.textContent = data.detail || 'Invalid code';
         return;
       }
       localStorage.setItem('bc_token', data.token);
