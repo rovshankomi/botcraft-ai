@@ -397,14 +397,15 @@
         </ul>
       </div>
       <div class="price-card featured">
-        <div style="font-weight:700;color:var(--text);font-size:13px;">Pro · Most Popular</div>
-        <div class="price-val" id="price-pro">$12 <span style="font-size:14px;color:var(--muted);font-weight:400;">/mo</span></div>
+        <div style="font-weight:700;color:var(--text);font-size:13px;">Pro · First Month Promo</div>
+        <div class="price-val" id="price-pro">$5 <span style="font-size:13px;color:var(--muted);font-weight:400;">1st mo · then $20/mo</span></div>
         <ul class="price-list">
           <li>✓ 5 Active 24/7 Telegram Bots</li>
           <li>✓ OpenAI / Gemini AI Brain</li>
           <li>✓ Instant Owner Alerts + CSV</li>
+          <li>✓ Auto-renews every 30 days</li>
         </ul>
-        <button class="btn btn-black" style="width:100%;margin-top:16px;" onclick="openUpgradeModal('pro')">Upgrade to Pro →</button>
+        <button class="btn btn-black" style="width:100%;margin-top:16px;" onclick="openUpgradeModal('pro')">Start Pro for $5 →</button>
       </div>
       <div class="price-card">
         <div style="font-weight:600;color:var(--muted);font-size:13px;">Business</div>
@@ -548,7 +549,9 @@
     function setBilling(mode, btn) {
       document.querySelectorAll('.toggle-btn').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
-      document.getElementById('price-pro').innerHTML = (mode === 'yearly' ? '$9' : '$12') + ' <span style="font-size:14px;color:var(--muted);font-weight:400;">/mo</span>';
+      document.getElementById('price-pro').innerHTML = mode === 'yearly'
+        ? '$16 <span style="font-size:13px;color:var(--muted);font-weight:400;">/mo (billed yearly)</span>'
+        : '$5 <span style="font-size:13px;color:var(--muted);font-weight:400;">1st mo · then $20/mo</span>';
       document.getElementById('price-biz').innerHTML = (mode === 'yearly' ? '$23' : '$29') + ' <span style="font-size:14px;color:var(--muted);font-weight:400;">/mo</span>';
     }
 
@@ -601,7 +604,7 @@
       document.getElementById('st-bots').textContent = `${st.bots_running}/${st.bots_total}`;
       document.getElementById('st-msgs').textContent = st.msgs_total;
       document.getElementById('st-leads').textContent = st.leads_total;
-      document.getElementById('st-plan').textContent = st.plan;
+      document.getElementById('st-plan').textContent = st.plan_expires_at ? `${st.plan} (${st.plan_expires_at.slice(0,10)})` : st.plan;
       return true;
     }
 
