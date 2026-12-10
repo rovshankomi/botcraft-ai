@@ -3,10 +3,11 @@ import datetime
 import logging
 import os
 import re
-import sqlite3
 from typing import Dict
 
 import httpx
+
+from db import get_conn
 
 logger = logging.getLogger("botcraft.engine")
 
@@ -182,20 +183,19 @@ class BotRunnerManager:
             await self.stop_bot(bid)
 
     def _get_bot_row(self, bot_id: int):
-        conn = sqlite3.connect(self.db_path)
-        conn.row_factory = sqlite3.Row
+        conn = get_conn(self.db_path)
         row = conn.execute("SELECT * FROM bots WHERE id = ?", (bot_id,)).fetchone()
         conn.close()
         return row
 
     def _record_message(self, bot_id: int) -> None:
-        conn = sqlite3.connect(self.db_path)
+        conn = get_conn(self.db_path)
         conn.execute("UPDATE bots SET msg_count = COALESCE(msg_count, 0) + 1 WHERE id = ?", (bot_id,))
         conn.commit()
         conn.close()
 
     def _save_lead(self, user_id: int, bot_id: int, bot_name: str, user_name: str, phone: str, message: str) -> None:
-        conn = sqlite3.connect(self.db_path)
+        conn = get_conn(self.db_path)
         conn.execute(
             "INSERT INTO leads (user_id, bot_id, bot_name, customer_name, phone, message, status) VALUES (?, ?, ?, ?, ?, ?, 'new')",
             (user_id, bot_id, bot_name, user_name, phone, message),
@@ -204,8 +204,7 @@ class BotRunnerManager:
         conn.close()
 
     def _is_subscription_expired(self, user_id: int) -> bool:
-        conn = sqlite3.connect(self.db_path)
-        conn.row_factory = sqlite3.Row
+        conn = get_conn(self.db_path)
         u = conn.execute("SELECT plan, plan_expires_at FROM users WHERE id = ?", (user_id,)).fetchone()
         if u and u["plan"] != "free" and (u["plan_expires_at"] or "").strip():
             try:
