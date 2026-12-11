@@ -11,17 +11,18 @@ import subprocess
 import uuid
 from contextlib import asynccontextmanager
 from email.message import EmailMessage
-from typing import Optional
+from typing import Any, Optional
 
 import edge_tts
 import httpx
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from bot_engine import BotRunnerManager, generate_bot_reply
+from db import IS_PG, decrypt_secret, encrypt_secret, get_conn
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 load_dotenv(os.path.join(BASE_DIR, ".env"))
@@ -292,7 +293,7 @@ def serialize_bot(row: Any) -> dict:
         "menu_buttons": row["menu_buttons"] if "menu_buttons" in row.keys() else "",
         "admin_chat_id": row["admin_chat_id"] if "admin_chat_id" in row.keys() else "",
         "has_ai_key": bool((row["ai_api_key"] if "ai_api_key" in row.keys() else "").strip()),
-        "token_masked": mask_token(row["token"]),
+        "token_masked": mask_token(decrypt_secret(row["token"])),
         "has_token": bool(row["token"].strip()),
         "bot_username": row["bot_username"],
         "msg_count": row["msg_count"] if "msg_count" in row.keys() else 0,
@@ -447,8 +448,8 @@ async def create_bot(payload: BotCreate, user: Any = Depends(get_current_user)):
             payload.faq_rules.strip(),
             payload.menu_buttons.strip(),
             payload.admin_chat_id.strip(),
-            payload.ai_api_key.strip(),
-            token,
+            encrypt_secret(payload.ai_api_key.strip()),
+            encrypt_secret(token),
             username,
             "running" if token else "stopped",
         ),
@@ -531,7 +532,7 @@ async def simulate_bot(bot_id: int, req: SimulateReq, user: Any = Depends(get_cu
         row["faq_rules"],
         req.message,
         req.customer_name or "Demo User",
-        row["ai_api_key"] if "ai_api_key" in row.keys() else "",
+        decrypt_secret(row["ai_api_key"] if "ai_api_key" in row.keys() else ""),
     )
     if is_lead:
         conn.execute(
@@ -576,10 +577,21 @@ def request_upgrade(req: UpgradeReq, user: Any = Depends(get_current_user)):
     return {"status": "pending", "message": f"Upgrade request for {req.plan.upper()} submitted! Admin will activate it shortly."}
 
 
-def verify_admin(x_admin_pin: Optional[str] = Header(default=None)):
+_ADMIN_FAILS: dict[str, list[float]] = {}
+
+
+def verify_admin(request: Request, x_admin_pin: Optional[str] = Header(default=None)):
+    ip = request.client.host if request.client else "unknown"
+    now_ts = datetime.datetime.utcnow().timestamp()
+    fails = [t for t in _ADMIN_FAILS.get(ip, []) if now_ts - t < 900]
+    if len(fails) >= 5:
+        raise HTTPException(status_code=429, detail="Too many failed attempts. Try again in 15 minutes.")
     expected = os.getenv("ADMIN_PIN", "2007.1981").strip()
     if (x_admin_pin or "").strip() != expected:
+        fails.append(now_ts)
+        _ADMIN_FAILS[ip] = fails
         raise HTTPException(status_code=403, detail="Invalid Admin PIN")
+    _ADMIN_FAILS.pop(ip, None)
     return True
 
 
