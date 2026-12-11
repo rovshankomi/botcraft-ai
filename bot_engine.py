@@ -7,7 +7,7 @@ from typing import Dict
 
 import httpx
 
-from db import get_conn
+from db import decrypt_secret, get_conn
 
 logger = logging.getLogger("botcraft.engine")
 
@@ -230,7 +230,9 @@ class BotRunnerManager:
                 if self._is_subscription_expired(uid):
                     logger.info("Bot %s stopped: 30-day subscription expired.", bot_id)
                     break
-                token = row["token"].strip()
+                token = decrypt_secret(row["token"])
+                if not token:
+                    break
                 try:
                     resp = await client.get(
                         f"https://api.telegram.org/bot{token}/getUpdates",
@@ -259,7 +261,7 @@ class BotRunnerManager:
                             row["faq_rules"],
                             text,
                             uname,
-                            row["ai_api_key"] if "ai_api_key" in row.keys() else "",
+                            decrypt_secret(row["ai_api_key"] if "ai_api_key" in row.keys() else ""),
                         )
                         if is_lead:
                             uid = row["user_id"] if "user_id" in row.keys() else 1
