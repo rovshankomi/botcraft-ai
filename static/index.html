@@ -409,7 +409,7 @@
         </div>
       </div>
       <div class="pricing">
-        <div class="price-card">
+        <div class="price-card" style="cursor:pointer;" onclick="selectStarter()">
           <div style="font-weight:700;color:var(--muted);font-size:13px;">Starter</div>
           <div class="price-val">$0 <span style="font-size:14px;color:var(--muted);font-weight:400;">/mo</span></div>
           <ul class="price-list">
@@ -417,9 +417,9 @@
             <li>✓ Live Web Simulator</li>
             <li>✓ Lead Capture CRM</li>
           </ul>
-          <button class="btn btn-outline" style="width:100%;margin-top:16px;" onclick="document.getElementById('studio-section').scrollIntoView({behavior:'smooth'})">Use Free Starter →</button>
+          <button type="button" class="btn btn-outline" style="width:100%;margin-top:16px;" onclick="event.stopPropagation();selectStarter()">Use Free Starter →</button>
         </div>
-        <div class="price-card featured">
+        <div class="price-card featured" style="cursor:pointer;" onclick="openUpgradeModal('pro')">
           <div style="font-weight:700;color:var(--indigo);font-size:13px;">Pro · First Month Promo</div>
           <div class="price-val" id="price-pro">$5 <span style="font-size:13px;color:var(--muted);font-weight:400;">1st mo · then $20/mo</span></div>
           <ul class="price-list">
@@ -429,10 +429,10 @@
             <li>✓ Instant Owner Alerts + CSV</li>
             <li>✓ 30-day access (manual renewal)</li>
           </ul>
-          <button class="btn btn-indigo" style="width:100%;margin-top:16px;" onclick="openUpgradeModal('pro')">Start Pro for $5 →</button>
+          <button type="button" class="btn btn-indigo" style="width:100%;margin-top:16px;" onclick="event.stopPropagation();openUpgradeModal('pro')">Start Pro for $5 →</button>
         </div>
-        <div class="price-card">
-          <div style="font-weight:700;color:var(--muted);font-size:13px;">Business</div>
+        <div class="price-card" style="cursor:pointer;" onclick="openUpgradeModal('business')">
+          <div style="font-weight:700;color:var(--navy);font-size:13px;">Business</div>
           <div class="price-val" id="price-biz">$29 <span style="font-size:14px;color:var(--muted);font-weight:400;">/mo</span></div>
           <ul class="price-list">
             <li>✓ Unlimited Bots & Unlimited messages</li>
@@ -440,7 +440,7 @@
             <li>✓ Priority 24/7 Cloud Hosting</li>
             <li>✓ 30-day access (manual renewal)</li>
           </ul>
-          <button class="btn btn-outline" style="width:100%;margin-top:16px;" onclick="openUpgradeModal('business')">Upgrade to Business →</button>
+          <button type="button" class="btn btn-navy" style="width:100%;margin-top:16px;" onclick="event.stopPropagation();openUpgradeModal('business')">Upgrade to Business →</button>
         </div>
       </div>
     </div>
@@ -970,6 +970,13 @@
       refreshAll();
     }
 
+    function selectStarter() {
+      document.getElementById('studio-section').scrollIntoView({behavior:'smooth'});
+      const st = document.getElementById('create-status');
+      st.className = 'status-msg';
+      st.textContent = '✅ Free Starter plan is active — build your first bot above!';
+    }
+
     let selectedUpgradePlan = 'pro';
     function openUpgradeModal(plan) {
       if (!localStorage.getItem('bc_token')) { openAuthModal('register'); return; }
@@ -1058,4 +1065,4 @@
     refreshAll();
   </script>
 </body>
-</html>
+  </html>
