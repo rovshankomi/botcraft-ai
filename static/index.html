@@ -299,16 +299,19 @@
       </div>
 
       <div class="studio-shell" id="studio-section">
-        <div class="studio-tabs">
-          <button type="button" class="tpl-tab selected" onclick="selectTpl('ai_support', this)" id="t-tpl1-t">🤖 AI Sales & Support</button>
-          <button type="button" class="tpl-tab" onclick="selectTpl('lead_collector', this)" id="t-tpl2-t">🛒 Order & Lead Bot</button>
-          <button type="button" class="tpl-tab" onclick="selectTpl('booking', this)" id="t-tpl4-t">📅 Booking & Appointments</button>
-          <button type="button" class="tpl-tab" onclick="selectTpl('reminder', this)" id="t-tpl3-t">⏰ Reminder Bot</button>
-          <button type="button" class="tpl-tab" onclick="selectTpl('custom', this)" id="t-tpl5-t">✨ Custom Bot (Any Type)</button>
+        <div class="studio-tabs" style="display:grid;grid-template-columns:repeat(5,1fr);gap:10px;padding:16px 20px;">
+          <button type="button" class="tpl-tab selected" style="border-radius:14px;padding:12px;text-align:left;white-space:normal;" onclick="selectTpl('ai_support', this)" id="t-tpl1-t">🤖 AI Sales & Support<div style="font-size:11px;font-weight:400;color:var(--muted);margin-top:3px;">24/7 catalog & FAQ</div></button>
+          <button type="button" class="tpl-tab" style="border-radius:14px;padding:12px;text-align:left;white-space:normal;" onclick="selectTpl('lead_collector', this)" id="t-tpl2-t">🛒 Order & Lead Bot<div style="font-size:11px;font-weight:400;color:var(--muted);margin-top:3px;">Phone & order alerts</div></button>
+          <button type="button" class="tpl-tab" style="border-radius:14px;padding:12px;text-align:left;white-space:normal;" onclick="selectTpl('booking', this)" id="t-tpl4-t">📅 Booking Bot<div style="font-size:11px;font-weight:400;color:var(--muted);margin-top:3px;">Salons & clinics</div></button>
+          <button type="button" class="tpl-tab" style="border-radius:14px;padding:12px;text-align:left;white-space:normal;" onclick="selectTpl('reminder', this)" id="t-tpl3-t">⏰ Reminder Bot<div style="font-size:11px;font-weight:400;color:var(--muted);margin-top:3px;">Daily schedules</div></button>
+          <button type="button" class="tpl-tab" style="border-radius:14px;padding:12px;text-align:left;white-space:normal;" onclick="selectTpl('custom', this)" id="t-tpl5-t">✨ Custom Bot<div style="font-size:11px;font-weight:400;color:var(--muted);margin-top:3px;">Build any bot</div></button>
         </div>
 
         <div class="studio-grid">
           <div class="studio-left">
+            <div id="tpl-banner" style="background:var(--bg-soft);border:1px solid var(--border);border-radius:12px;padding:11px 14px;margin-bottom:14px;font-size:12.5px;color:var(--navy);font-weight:600;">
+              🤖 AI Sales & Support — Answers customer questions 24/7 from your catalog or AI key.
+            </div>
             <label id="t-lbl-name">Business / Bot Name</label>
             <input id="bot-name" placeholder="e.g. Gold Signal Support" />
 
@@ -316,7 +319,7 @@
             <input id="bot-welcome" placeholder="Assalomu alaykum! How can we help you today?" />
 
             <label id="t-lbl-rules">Knowledge Base / Custom Rules <span class="hint">(command or button => reply)</span></label>
-            <div style="display:grid;grid-template-columns:1fr 1.4fr auto;gap:6px;margin-bottom:8px;">
+            <div id="custom-rule-row" style="display:grid;grid-template-columns:1fr 1.4fr auto;gap:6px;margin-bottom:8px;">
               <input id="rule-trig" placeholder="/menu or Prices" />
               <input id="rule-ans" placeholder="Bot reply text..." />
               <button type="button" class="btn btn-sm btn-outline" onclick="addCustomRule()" style="border-radius:10px;white-space:nowrap;">+ Add Rule</button>
@@ -325,11 +328,11 @@
 
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
               <div>
-                <label>Menu Buttons <span class="hint">(comma-separated)</span></label>
+                <label id="t-lbl-btns">Menu Buttons <span class="hint">(comma-separated)</span></label>
                 <input id="bot-buttons" placeholder="Prices, Order Now, Contact" />
               </div>
               <div>
-                <label>Owner Telegram ID <span class="hint">(alerts)</span></label>
+                <label id="t-lbl-admin">Owner Telegram ID <span class="hint">(alerts)</span></label>
                 <input id="bot-admin" placeholder="e.g. 123456789" />
               </div>
             </div>
@@ -339,7 +342,7 @@
                 <label>Telegram Bot Token <span class="hint">(from @BotFather → /newbot)</span></label>
                 <input id="bot-token" type="password" placeholder="123456789:ABCdef..." />
               </div>
-              <div>
+              <div id="ai-key-wrap">
                 <label>OpenAI / Gemini Key <span class="hint">(platform.openai.com or aistudio.google.com)</span></label>
                 <input id="bot-aikey" type="password" placeholder="sk-... or AIza..." />
               </div>
@@ -614,11 +617,11 @@
       const t = I18N[lang];
       document.getElementById('t-hero-title').textContent = t.heroTitle;
       document.getElementById('t-hero-sub').textContent = t.heroSub;
-      document.getElementById('t-tpl1-t').textContent = t.tpl1T;
-      document.getElementById('t-tpl2-t').textContent = t.tpl2T;
-      document.getElementById('t-tpl3-t').textContent = t.tpl3T;
-      document.getElementById('t-tpl4-t').textContent = t.tpl4T;
-      document.getElementById('t-tpl5-t').textContent = t.tpl5T;
+      document.getElementById('t-tpl1-t').firstChild.textContent = t.tpl1T;
+      document.getElementById('t-tpl2-t').firstChild.textContent = t.tpl2T;
+      document.getElementById('t-tpl3-t').firstChild.textContent = t.tpl3T;
+      document.getElementById('t-tpl4-t').firstChild.textContent = t.tpl4T;
+      document.getElementById('t-tpl5-t').firstChild.textContent = t.tpl5T;
       document.getElementById('t-lbl-name').textContent = t.lblName;
       document.getElementById('t-lbl-welcome').textContent = t.lblWelcome;
       document.getElementById('t-lbl-rules').textContent = t.lblRules;
@@ -627,10 +630,60 @@
       document.getElementById('t-leads-title').textContent = t.leadsTitle;
     }
 
+    const TPL_META = {
+      ai_support: {
+        banner: "🤖 AI Sales & Support — Answers customer questions 24/7 from your catalog or AI key.",
+        namePh: "e.g. TechShop AI Assistant",
+        welcomePh: "Assalomu alaykum! Ask any question about our products.",
+        rulesPh: "Prices => Pro plan is $5 1st mo.\nDelivery => Same-day delivery available.",
+        btnsPh: "Prices, Delivery, Contact",
+        showAi: true
+      },
+      lead_collector: {
+        banner: "🛒 Order & Lead Bot — Collects customer phone numbers & orders, saves to CRM, and alerts you on Telegram.",
+        namePh: "e.g. Express Order Bot",
+        welcomePh: "Welcome! Send your phone number & order to get started.",
+        rulesPh: "Catalog => Item A: $20, Item B: $35",
+        btnsPh: "Order Now, Catalog, Support",
+        showAi: false
+      },
+      booking: {
+        banner: "📅 Booking & Appointment Bot — Lets clients book a time slot and saves appointments to your CRM.",
+        namePh: "e.g. Smile Dental Clinic",
+        welcomePh: "Salom! Choose a service or send your preferred time & phone number.",
+        rulesPh: "Hours => Mon-Sat 09:00 - 18:00\nServices => Checkup, Cleaning, Consultation",
+        btnsPh: "Book Time, Services, Location",
+        showAi: false
+      },
+      reminder: {
+        banner: "⏰ Reminder Bot — Shares daily schedules, work shifts, or prayer/task reminders.",
+        namePh: "e.g. Daily Team & Prayer Alerts",
+        welcomePh: "Salom! Here is your daily schedule.",
+        rulesPh: "08:00 => Morning team standup\n12:30 => Lunch break",
+        btnsPh: "Today Schedule, Help",
+        showAi: false
+      },
+      custom: {
+        banner: "✨ Custom Bot (Any Type) — Use + Add Rule below to create any command (/menu, /quiz) or button flow.",
+        namePh: "e.g. My Custom Bot",
+        welcomePh: "Welcome! Choose an option from the menu below.",
+        rulesPh: "/menu => Option 1, Option 2\nInfo => Custom reply here",
+        btnsPh: "Info, Help, Contact",
+        showAi: true
+      }
+    };
+
     function selectTpl(tpl, el) {
       currentTpl = tpl;
       document.querySelectorAll('.tpl-tab').forEach(c => c.classList.remove('selected'));
       el.classList.add('selected');
+      const m = TPL_META[tpl] || TPL_META.ai_support;
+      document.getElementById('tpl-banner').textContent = m.banner;
+      document.getElementById('bot-name').placeholder = m.namePh;
+      document.getElementById('bot-welcome').placeholder = m.welcomePh;
+      document.getElementById('bot-rules').placeholder = m.rulesPh;
+      document.getElementById('bot-buttons').placeholder = m.btnsPh;
+      document.getElementById('ai-key-wrap').style.display = m.showAi ? 'block' : 'none';
     }
 
     async function loadProfileAndStats() {
