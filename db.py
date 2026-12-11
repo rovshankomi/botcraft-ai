@@ -1,5 +1,9 @@
+import base64
+import hashlib
 import os
 import sqlite3
+
+from cryptography.fernet import Fernet, InvalidToken
 
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 IS_PG = DATABASE_URL.startswith("postgres://") or DATABASE_URL.startswith("postgresql://")
@@ -7,6 +11,33 @@ IS_PG = DATABASE_URL.startswith("postgres://") or DATABASE_URL.startswith("postg
 if IS_PG:
     import psycopg2
     import psycopg2.extras
+
+
+def _get_fernet() -> Fernet:
+    raw = os.getenv("ENCRYPTION_KEY", os.getenv("ADMIN_PIN", "2007.1981")).encode("utf-8")
+    digest = hashlib.sha256(raw).digest()
+    return Fernet(base64.urlsafe_b64encode(digest))
+
+
+def encrypt_secret(val: str) -> str:
+    s = (val or "").strip()
+    if not s:
+        return ""
+    if s.startswith("enc:"):
+        return s
+    return "enc:" + _get_fernet().encrypt(s.encode("utf-8")).decode("utf-8")
+
+
+def decrypt_secret(val: str) -> str:
+    s = (val or "").strip()
+    if not s:
+        return ""
+    if not s.startswith("enc:"):
+        return s
+    try:
+        return _get_fernet().decrypt(s[4:].encode("utf-8")).decode("utf-8")
+    except InvalidToken:
+        return ""
 
 
 class _PgCursorProxy:
