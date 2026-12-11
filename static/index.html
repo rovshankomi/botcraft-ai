@@ -269,7 +269,7 @@
           <h1 id="t-hero-title">Build intelligent Telegram bots in 60 seconds</h1>
           <p id="t-hero-sub">Create 24/7 AI sales assistants, capture orders automatically, send instant owner alerts, and manage leads in one clean workspace.</p>
           <div class="hero-actions">
-            <button type="button" class="btn btn-navy" onclick="openAuthModal()">Start now →</button>
+            <button type="button" class="btn btn-navy" onclick="openAuthModal('register')">Start now →</button>
           </div>
         </div>
 
@@ -462,24 +462,38 @@
 
   <!-- Auth Modal -->
   <div id="auth-modal" class="modal-bg">
-    <div class="modal">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-        <h3 style="font-size:17px;">Sign in to BotCraft AI</h3>
-        <button class="btn btn-sm btn-outline" onclick="closeAuthModal()">✕</button>
-      </div>
-      <div id="auth-step-1">
-        <label>Full Name <span class="hint">(for sign up)</span></label>
-        <input id="auth-name" placeholder="Rovshanbek" />
-        <label>Email or Username</label>
-        <input id="auth-email" type="text" placeholder="you@example.com or username" />
-        <label>Password</label>
-        <input id="auth-pass" type="password" placeholder="••••••" />
-        <div style="display:flex;gap:8px;margin-top:16px;">
-          <button class="btn btn-indigo" style="flex:1;" onclick="submitAuth('login')">Sign in</button>
-          <button class="btn btn-outline" style="flex:1;" onclick="submitAuth('register')">Create account</button>
+    <div class="modal" style="max-width:430px;padding:28px;border-radius:24px;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:18px;">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <div class="brand-mark" style="width:36px;height:36px;border-radius:10px;font-size:16px;">B</div>
+          <div>
+            <h3 id="auth-heading" style="font-size:18px;font-weight:800;color:var(--navy);line-height:1.2;">Welcome back</h3>
+            <p id="auth-sub" style="font-size:12.5px;color:var(--muted);margin-top:2px;">Sign in to manage your bots & CRM</p>
+          </div>
         </div>
+        <button class="btn btn-sm btn-outline" onclick="closeAuthModal()" style="width:30px;height:30px;padding:0;border-radius:50%;">✕</button>
       </div>
-      <div id="auth-err" class="status-msg err-msg"></div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--bg-soft);padding:4px;border-radius:12px;border:1px solid var(--border);margin-bottom:16px;">
+        <button type="button" id="tab-login" class="toggle-btn active" style="border-radius:9px;padding:8px;" onclick="setAuthTab('login')">Sign in</button>
+        <button type="button" id="tab-reg" class="toggle-btn" style="border-radius:9px;padding:8px;" onclick="setAuthTab('register')">Create account</button>
+      </div>
+
+      <div id="auth-step-1">
+        <div id="auth-name-wrap" style="display:none;">
+          <label>Full Name</label>
+          <input id="auth-name" placeholder="e.g. Rovshanbek" style="background:var(--bg-soft);" />
+        </div>
+        <label>Email or Username</label>
+        <input id="auth-email" type="text" placeholder="you@example.com or username" style="background:var(--bg-soft);" />
+        <label>Password</label>
+        <input id="auth-pass" type="password" placeholder="At least 4 characters" style="background:var(--bg-soft);" onkeydown="if(event.key==='Enter') submitAuth(authMode)" />
+        <button type="button" id="auth-submit-btn" class="btn btn-indigo" style="width:100%;margin-top:18px;padding:12px;font-size:14px;" onclick="submitAuth(authMode)">Sign in to Workspace →</button>
+      </div>
+      <div id="auth-err" class="status-msg err-msg" style="text-align:center;"></div>
+      <div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border);text-align:center;font-size:11.5px;color:var(--muted);">
+        🔒 Encrypted tokens · Free Starter plan included
+      </div>
     </div>
   </div>
 
@@ -834,8 +848,21 @@
       if (data.saved_lead) await loadLeads();
     }
 
-    function openAuthModal() {
+    let authMode = 'login';
+    function setAuthTab(mode) {
+      authMode = mode;
+      const isReg = mode === 'register';
+      document.getElementById('tab-login').classList.toggle('active', !isReg);
+      document.getElementById('tab-reg').classList.toggle('active', isReg);
+      document.getElementById('auth-name-wrap').style.display = isReg ? 'block' : 'none';
+      document.getElementById('auth-heading').textContent = isReg ? 'Create your free account' : 'Welcome back';
+      document.getElementById('auth-sub').textContent = isReg ? 'Start building AI bots in 60 seconds' : 'Sign in to manage your bots & CRM';
+      document.getElementById('auth-submit-btn').textContent = isReg ? 'Create free account →' : 'Sign in to Workspace →';
       document.getElementById('auth-err').textContent = '';
+    }
+
+    function openAuthModal(mode = 'login') {
+      setAuthTab(mode);
       document.getElementById('auth-modal').classList.add('open');
     }
     function closeAuthModal() { document.getElementById('auth-modal').classList.remove('open'); }
@@ -955,4 +982,4 @@
     refreshAll();
   </script>
 </body>
-  </html>
+</html>
