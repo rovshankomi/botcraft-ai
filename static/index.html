@@ -248,8 +248,7 @@
         <a href="#pricing-section">Pricing</a>
       </nav>
       <div class="nav-right">
-        <span id="user-badge" style="font-size:12px;color:var(--muted);font-weight:500;">Demo</span>
-        <button class="btn btn-sm btn-outline" onclick="openAdminModal()" title="Owner Admin">🔐 Admin</button>
+        <span id="user-badge" style="font-size:12px;color:var(--muted);font-weight:500;"></span>
         <button class="btn btn-sm btn-outline" onclick="openAuthModal()" id="auth-btn">Sign in</button>
         <button class="btn btn-sm btn-danger" onclick="logout()" id="logout-btn" style="display:none;">Sign out</button>
         <div class="lang-switch">
@@ -274,7 +273,7 @@
       <div class="stat-box"><div class="stat-lbl" id="t-st-bots">Active Bots</div><div class="stat-val" id="st-bots">0</div></div>
       <div class="stat-box"><div class="stat-lbl" id="t-st-msgs">Messages Handled</div><div class="stat-val" id="st-msgs">0</div></div>
       <div class="stat-box"><div class="stat-lbl" id="t-st-leads">Captured Leads</div><div class="stat-val" id="st-leads">0</div></div>
-      <div class="stat-box"><div class="stat-lbl" id="t-st-plan">Current Plan</div><div class="stat-val" id="st-plan" style="text-transform:uppercase;">PRO</div></div>
+      <div class="stat-box"><div class="stat-lbl" id="t-st-plan">Current Plan</div><div class="stat-val" id="st-plan" style="text-transform:uppercase;">STARTER</div></div>
     </div>
 
     <!-- ElevenLabs-style Tabbed Studio -->
@@ -316,11 +315,11 @@
 
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
             <div>
-              <label>Telegram Bot Token <span class="hint">(optional)</span></label>
+              <label>Telegram Bot Token <span class="hint">(from @BotFather → /newbot)</span></label>
               <input id="bot-token" type="password" placeholder="123456789:ABCdef..." />
             </div>
             <div>
-              <label>OpenAI / Gemini Key <span class="hint">(optional AI)</span></label>
+              <label>OpenAI / Gemini Key <span class="hint">(platform.openai.com or aistudio.google.com)</span></label>
               <input id="bot-aikey" type="password" placeholder="sk-... or AIza..." />
             </div>
           </div>
@@ -391,7 +390,7 @@
         <div style="font-weight:600;color:var(--muted);font-size:13px;">Starter</div>
         <div class="price-val">$0 <span style="font-size:14px;color:var(--muted);font-weight:400;">/mo</span></div>
         <ul class="price-list">
-          <li>✓ 1 Active Bot</li>
+          <li>✓ 1 Active Bot · 50 messages/mo</li>
           <li>✓ Live Web Simulator</li>
           <li>✓ Lead Capture CRM</li>
         </ul>
@@ -401,9 +400,10 @@
         <div class="price-val" id="price-pro">$5 <span style="font-size:13px;color:var(--muted);font-weight:400;">1st mo · then $20/mo</span></div>
         <ul class="price-list">
           <li>✓ 5 Active 24/7 Telegram Bots</li>
+          <li>✓ Unlimited messages</li>
           <li>✓ OpenAI / Gemini AI Brain</li>
           <li>✓ Instant Owner Alerts + CSV</li>
-          <li>✓ Auto-renews every 30 days</li>
+          <li>✓ 30-day access (manual renewal)</li>
         </ul>
         <button class="btn btn-black" style="width:100%;margin-top:16px;" onclick="openUpgradeModal('pro')">Start Pro for $5 →</button>
       </div>
@@ -411,13 +411,33 @@
         <div style="font-weight:600;color:var(--muted);font-size:13px;">Business</div>
         <div class="price-val" id="price-biz">$29 <span style="font-size:14px;color:var(--muted);font-weight:400;">/mo</span></div>
         <ul class="price-list">
-          <li>✓ Unlimited Bots & Teams</li>
+          <li>✓ Unlimited Bots & Unlimited messages</li>
           <li>✓ Custom Menu Flows & CRM</li>
           <li>✓ Priority 24/7 Cloud Hosting</li>
+          <li>✓ 30-day access (manual renewal)</li>
         </ul>
         <button class="btn btn-outline" style="width:100%;margin-top:16px;" onclick="openUpgradeModal('business')">Upgrade to Business →</button>
       </div>
     </div>
+    </div>
+
+    <footer style="margin-top:56px;padding-top:22px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;font-size:12.5px;color:var(--muted);">
+      <div>© 2026 <strong>BotCraft AI</strong> · Built by Rovshanbek · Contact: <a href="mailto:support@botcraft.ai" style="color:var(--text);">support@botcraft.ai</a></div>
+      <div style="display:flex;gap:16px;">
+        <a href="#" onclick="openLegalModal('privacy');return false;" style="color:var(--muted);text-decoration:none;">Privacy Policy</a>
+        <a href="#" onclick="openLegalModal('terms');return false;" style="color:var(--muted);text-decoration:none;">Terms of Service</a>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Legal Modal -->
+  <div id="legal-modal" class="modal-bg">
+    <div class="modal" style="max-width:520px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <h3 id="legal-title" style="font-size:17px;">Privacy Policy</h3>
+        <button class="btn btn-sm btn-outline" onclick="document.getElementById('legal-modal').classList.remove('open')">✕</button>
+      </div>
+      <p id="legal-body" style="font-size:13px;color:var(--muted);line-height:1.6;"></p>
     </div>
   </div>
 
@@ -901,6 +921,23 @@
     async function refreshAll() {
       await Promise.all([loadProfileAndStats(), loadBots(), loadLeads()]);
     }
+
+    function openLegalModal(kind) {
+      document.getElementById('legal-title').textContent = kind === 'privacy' ? 'Privacy Policy' : 'Terms of Service';
+      document.getElementById('legal-body').textContent = kind === 'privacy'
+        ? 'BotCraft AI encrypts your Telegram Bot Tokens and AI API keys at rest. Your leads and customer data are isolated to your account and never shared with third parties.'
+        : 'BotCraft AI provides no-code Telegram bot hosting and CRM tools. Paid plans grant 30 days of access per manual renewal. Users are responsible for complying with Telegram Terms of Service.';
+      document.getElementById('legal-modal').classList.add('open');
+    }
+
+    if (new URLSearchParams(window.location.search).get('admin') === '1') {
+      openAdminModal();
+    }
+    document.addEventListener('keydown', (e) => {
+      if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'a') {
+        openAdminModal();
+      }
+    });
 
     refreshAll();
   </script>
