@@ -612,6 +612,7 @@
     }
 
     function setLang(lang, btn) {
+      currentLang = lang;
       document.querySelectorAll('.lang-btn').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       const t = I18N[lang];
@@ -622,68 +623,87 @@
       document.getElementById('t-tpl3-t').firstChild.textContent = t.tpl3T;
       document.getElementById('t-tpl4-t').firstChild.textContent = t.tpl4T;
       document.getElementById('t-tpl5-t').firstChild.textContent = t.tpl5T;
-      document.getElementById('t-lbl-name').textContent = t.lblName;
       document.getElementById('t-lbl-welcome').textContent = t.lblWelcome;
-      document.getElementById('t-lbl-rules').textContent = t.lblRules;
       document.getElementById('t-btn-create').textContent = t.btnCreate;
       document.getElementById('t-bots-title').textContent = t.botsTitle;
       document.getElementById('t-leads-title').textContent = t.leadsTitle;
+      selectTpl(currentTpl, document.querySelector('.tpl-tab.selected'));
     }
 
+    let currentLang = "en";
     const TPL_META = {
       ai_support: {
         banner: "🤖 AI Sales & Support — Answers customer questions 24/7 from your catalog or AI key.",
+        lblName: { en: "Shop / Business Name", uz: "Do'kon / Biznes nomi", ru: "Название магазина / бизнеса" },
+        lblRules: { en: "Product Catalog & FAQ", uz: "Mahsulot katalogi va Savol-Javob", ru: "Каталог товаров и FAQ" },
+        lblBtns: { en: "Support Buttons", uz: "Yordam tugmalari", ru: "Кнопки поддержки" },
         namePh: "e.g. TechShop AI Assistant",
         welcomePh: "Assalomu alaykum! Ask any question about our products.",
         rulesPh: "Prices => Pro plan is $5 1st mo.\nDelivery => Same-day delivery available.",
         btnsPh: "Prices, Delivery, Contact",
-        showAi: true
+        showAi: true, showRuleRow: true
       },
       lead_collector: {
         banner: "🛒 Order & Lead Bot — Collects customer phone numbers & orders, saves to CRM, and alerts you on Telegram.",
+        lblName: { en: "Store / Offer Name", uz: "Do'kon / Xizmat nomi", ru: "Название магазина / оффера" },
+        lblRules: { en: "Products & Prices List", uz: "Mahsulotlar va Narxlar ro'yxati", ru: "Список товаров и цен" },
+        lblBtns: { en: "Order Menu Buttons", uz: "Buyurtma tugmalari", ru: "Кнопки заказа" },
         namePh: "e.g. Express Order Bot",
         welcomePh: "Welcome! Send your phone number & order to get started.",
         rulesPh: "Catalog => Item A: $20, Item B: $35",
         btnsPh: "Order Now, Catalog, Support",
-        showAi: false
+        showAi: false, showRuleRow: false
       },
       booking: {
         banner: "📅 Booking & Appointment Bot — Lets clients book a time slot and saves appointments to your CRM.",
+        lblName: { en: "Clinic / Salon Name", uz: "Klinika / Salon nomi", ru: "Название клиники / салона" },
+        lblRules: { en: "Services, Hours & Prices", uz: "Xizmatlar, Ish vaqti va Narxlar", ru: "Услуги, часы работы и цены" },
+        lblBtns: { en: "Booking Buttons", uz: "Bron qilish tugmalari", ru: "Кнопки записи" },
         namePh: "e.g. Smile Dental Clinic",
         welcomePh: "Salom! Choose a service or send your preferred time & phone number.",
         rulesPh: "Hours => Mon-Sat 09:00 - 18:00\nServices => Checkup, Cleaning, Consultation",
         btnsPh: "Book Time, Services, Location",
-        showAi: false
+        showAi: false, showRuleRow: false
       },
       reminder: {
         banner: "⏰ Reminder Bot — Shares daily schedules, work shifts, or prayer/task reminders.",
+        lblName: { en: "Team / Schedule Name", uz: "Jamoa / Jadval nomi", ru: "Название команды / расписания" },
+        lblRules: { en: "Daily Times & Reminders", uz: "Kunlik vaqtlar va Eslatmalar", ru: "Ежедневное расписание" },
+        lblBtns: { en: "Schedule Buttons", uz: "Jadval tugmalari", ru: "Кнопки расписания" },
         namePh: "e.g. Daily Team & Prayer Alerts",
         welcomePh: "Salom! Here is your daily schedule.",
         rulesPh: "08:00 => Morning team standup\n12:30 => Lunch break",
         btnsPh: "Today Schedule, Help",
-        showAi: false
+        showAi: false, showRuleRow: false
       },
       custom: {
         banner: "✨ Custom Bot (Any Type) — Use + Add Rule below to create any command (/menu, /quiz) or button flow.",
+        lblName: { en: "Custom Bot Name", uz: "Maxsus Bot nomi", ru: "Название кастомного бота" },
+        lblRules: { en: "Custom Commands & Button Flows", uz: "Buyruqlar (/menu) va Tugma javoblari", ru: "Команды и сценарии кнопок" },
+        lblBtns: { en: "Custom Menu Buttons", uz: "Menyu tugmalari", ru: "Кнопки меню" },
         namePh: "e.g. My Custom Bot",
         welcomePh: "Welcome! Choose an option from the menu below.",
         rulesPh: "/menu => Option 1, Option 2\nInfo => Custom reply here",
         btnsPh: "Info, Help, Contact",
-        showAi: true
+        showAi: true, showRuleRow: true
       }
     };
 
     function selectTpl(tpl, el) {
       currentTpl = tpl;
       document.querySelectorAll('.tpl-tab').forEach(c => c.classList.remove('selected'));
-      el.classList.add('selected');
+      if (el) el.classList.add('selected');
       const m = TPL_META[tpl] || TPL_META.ai_support;
       document.getElementById('tpl-banner').textContent = m.banner;
+      document.getElementById('t-lbl-name').textContent = m.lblName[currentLang] || m.lblName.en;
+      document.getElementById('t-lbl-rules').textContent = m.lblRules[currentLang] || m.lblRules.en;
+      document.getElementById('t-lbl-btns').textContent = m.lblBtns[currentLang] || m.lblBtns.en;
       document.getElementById('bot-name').placeholder = m.namePh;
       document.getElementById('bot-welcome').placeholder = m.welcomePh;
       document.getElementById('bot-rules').placeholder = m.rulesPh;
       document.getElementById('bot-buttons').placeholder = m.btnsPh;
       document.getElementById('ai-key-wrap').style.display = m.showAi ? 'block' : 'none';
+      document.getElementById('custom-rule-row').style.display = m.showRuleRow ? 'grid' : 'none';
     }
 
     async function loadProfileAndStats() {
@@ -1035,4 +1055,4 @@
     refreshAll();
   </script>
 </body>
-</html>
+                                                                                               </html>
