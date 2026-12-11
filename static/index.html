@@ -515,9 +515,9 @@
         </div>
         <button type="button" class="btn btn-sm btn-outline" onclick="navigator.clipboard.writeText('9860600436398462'); this.textContent='Copied ✓';">Copy</button>
       </div>
-      <label>Telegram @username / Payment Receipt Note</label>
-      <input id="upg-note" placeholder="@username or transaction ID" />
-      <button class="btn btn-indigo" style="width:100%;margin-top:14px;" onclick="submitUpgrade()">Request Instant Activation →</button>
+      <label>Telegram @username / Payment Receipt Note (Required)</label>
+      <input id="upg-note" placeholder="@username or transaction / check ID" />
+      <button class="btn btn-indigo" style="width:100%;margin-top:14px;" onclick="submitUpgrade()">Submit Receipt for Verification →</button>
       <div id="upg-msg" class="status-msg"></div>
     </div>
   </div>
@@ -987,7 +987,7 @@
       });
       const data = await res.json();
       if (!res.ok) { msg.className = 'status-msg err-msg'; msg.textContent = data.detail || 'Error'; return; }
-      msg.textContent = '✅ ' + data.message;
+      msg.textContent = '⏳ ' + data.message;
     }
 
     let adminPinCache = '';
@@ -1055,4 +1055,4 @@
     refreshAll();
   </script>
 </body>
-                                                                                               </html>
+              </html>
