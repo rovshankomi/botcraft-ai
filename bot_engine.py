@@ -194,6 +194,22 @@ class BotRunnerManager:
         conn.commit()
         conn.close()
 
+    def _save_subscriber(self, bot_id: int, chat_id: int, first_name: str) -> None:
+        conn = get_conn(self.db_path)
+        try:
+            exists = conn.execute(
+                "SELECT 1 FROM bot_subscribers WHERE bot_id = ? AND chat_id = ?",
+                (bot_id, str(chat_id)),
+            ).fetchone()
+            if not exists:
+                conn.execute(
+                    "INSERT INTO bot_subscribers (bot_id, chat_id, first_name) VALUES (?, ?, ?)",
+                    (bot_id, str(chat_id), first_name),
+                )
+                conn.commit()
+        finally:
+            conn.close()
+
     def _save_lead(self, user_id: int, bot_id: int, bot_name: str, user_name: str, phone: str, message: str) -> None:
         conn = get_conn(self.db_path)
         conn.execute(
@@ -254,6 +270,7 @@ class BotRunnerManager:
                         self._record_message(bot_id)
                         sender = msg.get("from") or {}
                         uname = sender.get("first_name") or sender.get("username") or "User"
+                        self._save_subscriber(bot_id, chat_id, uname)
                         reply, is_lead, phone = await generate_bot_reply(
                             row["template"],
                             row["name"],
