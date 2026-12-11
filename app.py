@@ -60,6 +60,8 @@ def init_db() -> None:
             password_hash TEXT NOT NULL,
             plan TEXT NOT NULL DEFAULT 'free',
             plan_expires_at TEXT NOT NULL DEFAULT '',
+            referred_by INTEGER,
+            referral_count INTEGER NOT NULL DEFAULT 0,
             email_verified INTEGER NOT NULL DEFAULT 0,
             verify_code TEXT NOT NULL DEFAULT '',
             created_at {ts}
@@ -123,6 +125,20 @@ def init_db() -> None:
         )
         """
     )
+    conn.execute(
+        f"""
+        CREATE TABLE IF NOT EXISTS bot_subscribers (
+            id {pk},
+            bot_id INTEGER NOT NULL,
+            chat_id TEXT NOT NULL,
+            first_name TEXT NOT NULL DEFAULT '',
+            created_at {ts}
+        )
+        """
+    )
+    if IS_PG:
+        conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS referred_by INTEGER")
+        conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_count INTEGER NOT NULL DEFAULT 0")
     if not IS_PG:
         bot_cols = {r[1] for r in conn.execute("PRAGMA table_info(bots)").fetchall()}
         for col, ddl in [
@@ -140,6 +156,8 @@ def init_db() -> None:
             ("email_verified", "INTEGER NOT NULL DEFAULT 0"),
             ("verify_code", "TEXT NOT NULL DEFAULT ''"),
             ("plan_expires_at", "TEXT NOT NULL DEFAULT ''"),
+            ("referred_by", "INTEGER"),
+            ("referral_count", "INTEGER NOT NULL DEFAULT 0"),
         ]:
             if col not in user_cols:
                 conn.execute(f"ALTER TABLE users ADD COLUMN {col} {ddl}")
@@ -218,6 +236,7 @@ class AuthRegister(BaseModel):
     email: str
     full_name: str
     password: str
+    ref: Optional[int] = None
 
 
 class AuthLogin(BaseModel):
@@ -239,6 +258,19 @@ class BotCreate(BaseModel):
     admin_chat_id: str = ""
     ai_api_key: str = ""
     token: str = ""
+
+
+class BotUpdate(BaseModel):
+    name: str
+    welcome_msg: str
+    faq_rules: str = ""
+    menu_buttons: str = ""
+    admin_chat_id: str = ""
+    ai_api_key: str = ""
+
+
+class BroadcastReq(BaseModel):
+    message: str
 
 
 class SimulateReq(BaseModel):
@@ -283,7 +315,7 @@ def mask_token(token: str) -> str:
     return f"{t[:6]}...{t[-4:]}"
 
 
-def serialize_bot(row: Any) -> dict:
+def serialize_bot(row: Any, sub_count: int = 0) -> dict:
     return {
         "id": row["id"],
         "name": row["name"],
@@ -297,6 +329,7 @@ def serialize_bot(row: Any) -> dict:
         "has_token": bool(row["token"].strip()),
         "bot_username": row["bot_username"],
         "msg_count": row["msg_count"] if "msg_count" in row.keys() else 0,
+        "sub_count": sub_count,
         "status": row["status"],
         "created_at": row["created_at"],
     }
@@ -343,11 +376,14 @@ def register(req: AuthRegister):
     if conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone():
         conn.close()
         raise HTTPException(status_code=400, detail="Account already registered")
+    ref_id = req.ref if (req.ref and conn.execute("SELECT id FROM users WHERE id = ?", (req.ref,)).fetchone()) else None
     cur = conn.execute(
-        "INSERT INTO users (email, full_name, password_hash, plan, email_verified, verify_code) VALUES (?, ?, ?, 'free', 1, '')",
-        (email, req.full_name.strip() or email, hash_password(req.password)),
+        "INSERT INTO users (email, full_name, password_hash, plan, referred_by, email_verified, verify_code) VALUES (?, ?, ?, 'free', ?, 1, '')",
+        (email, req.full_name.strip() or email, hash_password(req.password), ref_id),
     )
     uid = cur.lastrowid
+    if ref_id and ref_id != uid:
+        conn.execute("UPDATE users SET referral_count = COALESCE(referral_count, 0) + 1 WHERE id = ?", (ref_id,))
     tok = secrets.token_urlsafe(32)
     conn.execute("INSERT INTO sessions (token, user_id) VALUES (?, ?)", (tok, uid))
     conn.commit()
@@ -402,6 +438,8 @@ def stats(user: Any = Depends(get_current_user)):
         "leads_total": leads_total,
         "plan": user["plan"],
         "plan_expires_at": user["plan_expires_at"] if "plan_expires_at" in user.keys() else "",
+        "referral_count": user["referral_count"] if "referral_count" in user.keys() else 0,
+        "user_id": user["id"],
     }
 
 
@@ -409,8 +447,12 @@ def stats(user: Any = Depends(get_current_user)):
 def list_bots(user: Any = Depends(get_current_user)):
     conn = get_conn(DB_PATH)
     rows = conn.execute("SELECT * FROM bots WHERE user_id = ? ORDER BY id DESC", (user["id"],)).fetchall()
+    out = []
+    for r in rows:
+        sc = conn.scalar("SELECT COUNT(*) FROM bot_subscribers WHERE bot_id = ?", (r["id"],))
+        out.append(serialize_bot(r, sub_count=sc))
     conn.close()
-    return [serialize_bot(r) for r in rows]
+    return out
 
 
 @app.post("/api/bots")
@@ -507,6 +549,70 @@ async def delete_bot(bot_id: int, user: Any = Depends(get_current_user)):
     conn.commit()
     conn.close()
     return {"deleted": bot_id}
+
+
+@app.patch("/api/bots/{bot_id}")
+def update_bot(bot_id: int, payload: BotUpdate, user: Any = Depends(get_current_user)):
+    conn = get_conn(DB_PATH)
+    row = conn.execute("SELECT * FROM bots WHERE id = ? AND user_id = ?", (bot_id, user["id"])).fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Bot not found")
+    ai_enc = encrypt_secret(payload.ai_api_key.strip()) if payload.ai_api_key.strip() else row["ai_api_key"]
+    conn.execute(
+        """
+        UPDATE bots SET name = ?, welcome_msg = ?, faq_rules = ?, menu_buttons = ?, admin_chat_id = ?, ai_api_key = ?
+        WHERE id = ? AND user_id = ?
+        """,
+        (
+            payload.name.strip() or row["name"],
+            payload.welcome_msg.strip() or row["welcome_msg"],
+            payload.faq_rules.strip(),
+            payload.menu_buttons.strip(),
+            payload.admin_chat_id.strip(),
+            ai_enc,
+            bot_id,
+            user["id"],
+        ),
+    )
+    conn.commit()
+    updated = conn.execute("SELECT * FROM bots WHERE id = ?", (bot_id,)).fetchone()
+    sc = conn.scalar("SELECT COUNT(*) FROM bot_subscribers WHERE bot_id = ?", (bot_id,))
+    conn.close()
+    return serialize_bot(updated, sub_count=sc)
+
+
+@app.post("/api/bots/{bot_id}/broadcast")
+async def broadcast_bot(bot_id: int, req: BroadcastReq, user: Any = Depends(get_current_user)):
+    text = req.message.strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="Broadcast message cannot be empty")
+    conn = get_conn(DB_PATH)
+    row = conn.execute("SELECT * FROM bots WHERE id = ? AND user_id = ?", (bot_id, user["id"])).fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Bot not found")
+    token = decrypt_secret(row["token"])
+    if not token:
+        conn.close()
+        raise HTTPException(status_code=400, detail="Connect a Telegram Bot Token to send broadcasts")
+    subs = conn.execute("SELECT chat_id FROM bot_subscribers WHERE bot_id = ?", (bot_id,)).fetchall()
+    conn.close()
+    sent, failed = 0, 0
+    async with httpx.AsyncClient(timeout=15) as client:
+        for s in subs:
+            try:
+                r = await client.post(
+                    f"https://api.telegram.org/bot{token}/sendMessage",
+                    json={"chat_id": s["chat_id"], "text": text},
+                )
+                if r.status_code == 200 and r.json().get("ok"):
+                    sent += 1
+                else:
+                    failed += 1
+            except Exception:
+                failed += 1
+    return {"sent": sent, "failed": failed, "total": len(subs)}
 
 
 @app.post("/api/bots/{bot_id}/simulate")
