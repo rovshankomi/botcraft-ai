@@ -5,3 +5,4 @@ pydantic
 edge-tts
 python-dotenv
 psycopg2-binary
+cryptography
