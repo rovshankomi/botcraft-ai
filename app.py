@@ -567,14 +567,17 @@ def update_lead(lead_id: int, req: LeadUpdate, user: Any = Depends(get_current_u
 def request_upgrade(req: UpgradeReq, user: Any = Depends(get_current_user)):
     if req.plan not in ("pro", "business"):
         raise HTTPException(status_code=400, detail="Invalid plan")
+    note = req.payment_note.strip()
+    if len(note) < 3:
+        raise HTTPException(status_code=400, detail="Please enter your Telegram @username or payment transaction ID")
     conn = get_conn(DB_PATH)
     conn.execute(
         "INSERT INTO upgrade_requests (user_id, user_email, requested_plan, payment_note, status) VALUES (?, ?, ?, ?, 'pending')",
-        (user["id"], user["email"], req.plan, req.payment_note.strip()),
+        (user["id"], user["email"], req.plan, note),
     )
     conn.commit()
     conn.close()
-    return {"status": "pending", "message": f"Upgrade request for {req.plan.upper()} submitted! Admin will activate it shortly."}
+    return {"status": "pending", "message": f"Receipt submitted! Your {req.plan.upper()} plan will be activated after admin verifies the payment."}
 
 
 _ADMIN_FAILS: dict[str, list[float]] = {}
